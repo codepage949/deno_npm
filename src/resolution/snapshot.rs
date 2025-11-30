@@ -966,6 +966,15 @@ pub fn snapshot_from_lockfile(
   let mut root_packages = HashMap::<PackageReq, NpmPackageId>::with_capacity(
     lockfile.content.packages.specifiers.len(),
   );
+  let link_package_ids = params
+    .link_packages
+    .iter()
+    .flat_map(|(name, info_vec)| {
+      info_vec.iter().map(move |info| {
+        StackString::from_string(format!("{}@{}", name, info.version))
+      })
+    })
+    .collect::<HashSet<_>>();
   // collect the specifiers to version mappings
   for (key, value) in &lockfile.content.packages.specifiers {
     match key.kind {
@@ -1000,12 +1009,16 @@ pub fn snapshot_from_lockfile(
     }
 
     packages.push(SerializedNpmResolutionSnapshotPackage {
-      dist: Some(dist_from_incomplete_package_info(
-        &id.nv,
-        package.integrity.as_deref(),
-        package.tarball.as_deref(),
-        default_tarball_url,
-      )),
+      dist: if !link_package_ids.contains(key) {
+        Some(dist_from_incomplete_package_info(
+          &id.nv,
+          package.integrity.as_deref(),
+          package.tarball.as_deref(),
+          default_tarball_url,
+        ))
+      } else {
+        None
+      },
       id,
       dependencies: dependencies
         .into_iter()
